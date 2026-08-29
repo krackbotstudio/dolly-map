@@ -1,5 +1,6 @@
 "use client"
 
+import { resolveCartoTileUrl } from "@/lib/carto-basemap"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { ButtonGroup } from "@/components/ui/button-group"
@@ -267,10 +268,11 @@ function MapTileLayer({
         "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png"
 
     const { resolvedTheme } = useTheme()
-    const resolvedUrl =
+    const resolvedUrl = resolveCartoTileUrl(
         resolvedTheme === "dark"
             ? (darkUrl ?? url ?? DEFAULT_DARK_URL)
             : (url ?? DEFAULT_URL)
+    )
     const resolvedAttribution =
         resolvedTheme === "dark" && darkAttribution
             ? darkAttribution

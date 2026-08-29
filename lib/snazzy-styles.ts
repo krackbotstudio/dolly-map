@@ -1,3 +1,5 @@
+import { resolveCartoTileUrl } from "@/lib/carto-basemap"
+
 export type SnazzyMapStyle = {
   id: string
   name: string
@@ -93,7 +95,14 @@ export const SNAZZY_MAP_STYLES: SnazzyMapStyle[] = [
 export const DEFAULT_SNAZZY_STYLE = "ultra-light"
 
 export function getSnazzyStyle(id: string) {
-  return (
-    SNAZZY_MAP_STYLES.find((style) => style.id === id) ?? SNAZZY_MAP_STYLES[2]
-  )
+  const style =
+    SNAZZY_MAP_STYLES.find((item) => item.id === id) ?? SNAZZY_MAP_STYLES[2]
+
+  return {
+    ...style,
+    url: resolveCartoTileUrl(style.url),
+    labelsUrl: style.labelsUrl
+      ? resolveCartoTileUrl(style.labelsUrl)
+      : undefined,
+  }
 }
