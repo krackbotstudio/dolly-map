@@ -7,17 +7,6 @@ import {
   type SiteFeature,
 } from "@/lib/site-plan"
 import { fetchOsmWays, osmWaysToSvg } from "@/lib/osm-vector-basemap"
-import { getSnazzyStyle } from "@/lib/snazzy-styles"
-
-const TILE_FILTERS: Record<string, string> = {
-  "snazzy-filter-ultra-light":
-    "brightness(1.08) contrast(0.9) saturate(0.28)",
-  "snazzy-filter-grayscale": "grayscale(1) contrast(1.06) brightness(1.05)",
-  "snazzy-filter-blue-water":
-    "saturate(0.45) contrast(1.04) brightness(1.04) hue-rotate(8deg)",
-  "snazzy-filter-midnight":
-    "hue-rotate(12deg) saturate(1.45) contrast(1.12) brightness(0.92)",
-}
 
 function escapeXml(value: string) {
   return value
@@ -44,94 +33,7 @@ function ringsFromLatLngs(latlngs: unknown): LatLng[][] {
   return rings
 }
 
-function visibleTiles(map: LeafletMap) {
-  const root = map.getContainer()
-  const origin = root.getBoundingClientRect()
-  const size = map.getSize()
 
-  return [...root.querySelectorAll<HTMLImageElement>(".leaflet-tile-pane img")]
-    .filter((img) => img.complete && img.naturalWidth > 0)
-    .map((img) => {
-      const box = img.getBoundingClientRect()
-      return {
-        img,
-        src: img.currentSrc || img.src,
-        x: box.left - origin.left,
-        y: box.top - origin.top,
-        width: box.width,
-        height: box.height,
-      }
-    })
-    .filter(
-      (tile) =>
-        tile.width > 0 &&
-        tile.height > 0 &&
-        tile.x < size.x &&
-        tile.y < size.y &&
-        tile.x + tile.width > 0 &&
-        tile.y + tile.height > 0
-    )
-}
-
-function loadCorsImage(src: string) {
-  return new Promise<HTMLImageElement>((resolve, reject) => {
-    const image = new Image()
-    image.crossOrigin = "anonymous"
-    image.onload = () => resolve(image)
-    image.onerror = () => reject(new Error("tile"))
-    image.src = src
-  })
-}
-
-async function captureBasemap(map: LeafletMap, styleId: string) {
-  const size = map.getSize()
-  const canvas = document.createElement("canvas")
-  canvas.width = Math.max(1, Math.round(size.x))
-  canvas.height = Math.max(1, Math.round(size.y))
-  const context = canvas.getContext("2d")
-  if (!context) return null
-
-  context.fillStyle = "#d7d7d7"
-  context.fillRect(0, 0, canvas.width, canvas.height)
-
-  const filterClass = getSnazzyStyle(styleId).filterClass
-  context.filter = filterClass ? (TILE_FILTERS[filterClass] ?? "none") : "none"
-
-  let drew = 0
-  for (const tile of visibleTiles(map)) {
-    let painted = false
-    try {
-      const corsImage = await loadCorsImage(tile.src)
-      context.drawImage(corsImage, tile.x, tile.y, tile.width, tile.height)
-      painted = true
-      drew += 1
-    } catch {
-      try {
-        context.drawImage(tile.img, tile.x, tile.y, tile.width, tile.height)
-        painted = true
-        drew += 1
-      } catch {
-        // Tainted on-screen tile; skip it.
-      }
-    }
-    if (!painted) {
-      context.save()
-      context.filter = "none"
-      context.fillStyle = "#cfcfcf"
-      context.fillRect(tile.x, tile.y, tile.width, tile.height)
-      context.restore()
-    }
-  }
-
-  context.filter = "none"
-  if (drew === 0) return null
-
-  try {
-    return canvas.toDataURL("image/png")
-  } catch {
-    return null
-  }
-}
 
 function drawnLayers(map: LeafletMap, group: FeatureGroup | null) {
   if (group && group.getLayers().length > 0) {
@@ -242,17 +144,9 @@ export async function mapViewToSvg(
     const vectorMap = await vectorBasemap(map, styleId, width, height)
     if (vectorMap) {
       background = vectorMap
-    } else {
-      const raster = await captureBasemap(map, styleId)
-      if (raster) {
-        background = `<image href="${raster}" xlink:href="${raster}" x="0" y="0" width="${width}" height="${height}" preserveAspectRatio="none" />`
-      }
     }
-  } catch {
-    const raster = await captureBasemap(map, styleId)
-    if (raster) {
-      background = `<image href="${raster}" xlink:href="${raster}" x="0" y="0" width="${width}" height="${height}" preserveAspectRatio="none" />`
-    }
+  } catch (error) {
+    console.error("Failed to generate vector basemap:", error)
   }
 
   return `<?xml version="1.0" encoding="UTF-8"?>
